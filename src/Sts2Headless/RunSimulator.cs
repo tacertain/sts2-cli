@@ -3076,6 +3076,23 @@ public class RunSimulator
 
         TestMode.IsOn = true;
 
+        // v0.107.1: RunState.CreateForTest now reaches ModelDb.BadgeModels, which
+        // calls ReflectionHelper.ModTypes and throws "ModManager is not finished
+        // initializing!" while ModManager.State is None. ResetForTests() clears the
+        // mod list but leaves State at None, so set it to Skipped — "finished, with
+        // no mods", which is accurate headless. Without this every start_run fails.
+        try
+        {
+            MegaCrit.Sts2.Core.Modding.ModManager.ResetForTests();
+            typeof(MegaCrit.Sts2.Core.Modding.ModManager)
+                .GetProperty("State", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                ?.SetValue(null, MegaCrit.Sts2.Core.Modding.ModManagerState.Skipped);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[WARN] ModManager init: {ex.Message}");
+        }
+
         // Install inline sync context on main thread
         SynchronizationContext.SetSynchronizationContext(_syncCtx);
 
