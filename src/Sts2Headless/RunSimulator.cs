@@ -229,7 +229,7 @@ public class RunSimulator
     private IReadOnlyList<IReadOnlyList<CardModel>>? _pendingBundles;
     private TaskCompletionSource<IEnumerable<CardModel>>? _pendingBundleTcs;
 
-    public Dictionary<string, object?> StartRun(string character, int ascension = 0, string? seed = null, string lang = "en")
+    public Dictionary<string, object?> StartRun(string character, int ascension = 0, string? seed = null, string lang = "en", string? act1 = null)
     {
         try
         {
@@ -243,12 +243,40 @@ public class RunSimulator
             var seedStr = seed ?? "headless_" + DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             Log($"Creating RunState with seed={seedStr}");
 
+            // The default act list is fixed, so act 1's variant cannot otherwise be
+            // chosen — every run comes out as the same act 1. `act1` overrides it,
+            // which is what makes the two act-1 variants comparable.
+            IReadOnlyList<ActModel>? actList = null;
+            if (!string.IsNullOrEmpty(act1))
+            {
+                // ActsByIndex is grouped by act position: [0] holds the act-1
+                // variants, [1] and [2] the later acts.
+                var byIndex = ModelDb.ActsByIndex;
+                var first = byIndex[0].FirstOrDefault(a =>
+                    (a.Id.Entry ?? "").IndexOf(act1!, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (first == null)
+                    return Error($"Unknown act1 '{act1}'. Known: "
+                        + string.Join(", ", byIndex[0].Select(a => a.Id.Entry)));
+                var list = new List<ActModel> { first };
+                for (int i = 1; i < byIndex.Count; i++)
+                    list.Add(byIndex[i].FirstOrDefault(a => a.IsDefault) ?? byIndex[i][0]);
+                actList = list;
+                Log($"Acts: {string.Join(" -> ", list.Select(a => a.Id.Entry))}");
+            }
+
             // Use CreateForTest which properly handles mutable copies internally
-            _runState = RunState.CreateForTest(
-                players: new[] { player },
-                ascensionLevel: ascension,
-                seed: seedStr
-            );
+            _runState = actList == null
+                ? RunState.CreateForTest(
+                    players: new[] { player },
+                    ascensionLevel: ascension,
+                    seed: seedStr)
+                : RunState.CreateForTest(
+                    players: new[] { player },
+                    acts: actList,
+                    modifiers: Array.Empty<ModifierModel>(),
+                    gameMode: GameMode.Standard,
+                    ascensionLevel: ascension,
+                    seed: seedStr);
 
             // Set up RunManager with test mode
             var netService = new NetSingleplayerGameService();
