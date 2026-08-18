@@ -517,7 +517,9 @@ public class RunSimulator
             Log($"RunState created, players={_runState.Players?.Count}");
 
             var netService = new NetSingleplayerGameService();
-            RunManager.Instance.SetUpSavedSinglePlayer(_runState, save);
+            // Renamed in v0.107.1: "Singleplayer", not "SinglePlayer". It also
+            // returns a Task now, so discard it to keep the fire-and-forget call.
+            _ = RunManager.Instance.SetUpSavedSingleplayer(_runState, save);
             LocalContext.NetId = netService.NetId;
 
             CombatManager.Instance.TurnStarted += _ => _turnStarted.Set();
